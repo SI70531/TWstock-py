@@ -63,7 +63,8 @@ twstock/ml.py          the return-model pipeline
 twstock/ui.py          caching, formats and colours for the pages
 twstock/watchlist.py   the five watchlists (data/watchlists.json)
 ml/train.py            command-line version of the model page
-ml/final_project.ipynb Colab notebook
+ml/final_project.ipynb Colab notebook for the return model
+notebooks/plotly_streamlit.ipynb  Colab notebook: Plotly and Streamlit from the basics to this website
 tests/                 offline tests of every page and of the pipeline
 ```
 
