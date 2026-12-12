@@ -4,7 +4,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from twstock import indicators as ind
-from twstock import ui, watchlist
+from twstock import parts, ui
 
 st.title("個股分析")
 
@@ -40,7 +40,7 @@ last, prev = h.iloc[-1], h.iloc[-2]
 chg = last["close"] - prev["close"]
 name = ui.name_of(code)
 a, b, c, d, e, f = st.columns([2, 1, 1, 1, 1, 1])
-a.metric(f"{code} {name}", ui.num(last["close"]), f"{chg:+,.2f} ({ui.pct(chg / prev['close'] * 100)})", delta_color="inverse")
+a.metric(f"{code} {name}", ui.num(last["close"]), f"{chg:+,.2f} ({ui.pct(chg / prev['close'] * 100)})", delta_color="inverse" if ui.store.prefs().get("up_red", True) else "normal")
 b.metric("最高", ui.num(last["high"]))
 c.metric("最低", ui.num(last["low"]))
 d.metric("成交量（張）", ui.num(last["volume"] / 1000, 0))
@@ -51,7 +51,7 @@ st.caption(f"{last['date']:%Y-%m-%d}")
 # ---------------------------------------------------------------- chart
 fig = make_subplots(rows=3, cols=1, shared_xaxes=True, row_heights=[0.6, 0.15, 0.25], vertical_spacing=0.02)
 fig.add_trace(go.Candlestick(x=hv["date"], open=hv["open"], high=hv["high"], low=hv["low"], close=hv["close"], name="K 線",
-                             increasing=dict(line_color=ui.UP, fillcolor=ui.UP), decreasing=dict(line_color=ui.DOWN, fillcolor=ui.DOWN)),
+                             increasing=dict(line_color=ui.up(), fillcolor=ui.up()), decreasing=dict(line_color=ui.down(), fillcolor=ui.down())),
               row=1, col=1)
 for ma, colr in (("MA5", "#facc15"), ("MA20", ui.BLUE), ("MA60", ui.PURPLE)):
     if ma in overlays:
@@ -60,11 +60,11 @@ if "布林通道" in overlays:
     for col_, dash in (("upper", "dot"), ("mid", "dash"), ("lower", "dot")):
         fig.add_trace(go.Scatter(x=hv["date"], y=bbv[col_], name=f"BB {col_}", line=dict(color="#94a3b8", width=1, dash=dash)), row=1, col=1)
 
-vol_colors = [ui.UP if c_ >= o_ else ui.DOWN for c_, o_ in zip(hv["close"], hv["open"])]
+vol_colors = [ui.up() if c_ >= o_ else ui.down() for c_, o_ in zip(hv["close"], hv["open"])]
 fig.add_trace(go.Bar(x=hv["date"], y=hv["volume"] / 1000, marker_color=vol_colors, name="成交量（張）", showlegend=False), row=2, col=1)
 
 if extra == "MACD":
-    fig.add_trace(go.Bar(x=hv["date"], y=mv["OSC"], marker_color=[ui.UP if x >= 0 else ui.DOWN for x in mv["OSC"].fillna(0)], name="OSC"), row=3, col=1)
+    fig.add_trace(go.Bar(x=hv["date"], y=mv["OSC"], marker_color=[ui.up() if x >= 0 else ui.down() for x in mv["OSC"].fillna(0)], name="OSC"), row=3, col=1)
     fig.add_trace(go.Scatter(x=hv["date"], y=mv["DIF"], name="DIF", line=dict(color=ui.ORANGE, width=1.2)), row=3, col=1)
     fig.add_trace(go.Scatter(x=hv["date"], y=mv["MACD"], name="MACD", line=dict(color=ui.BLUE, width=1.2)), row=3, col=1)
 elif extra == "KD":
@@ -85,14 +85,15 @@ fig.update_layout(height=680, margin=dict(l=0, r=0, t=10, b=0), xaxis_rangeslide
 fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
 st.plotly_chart(fig, width="stretch")
 
-# ---------------------------------------------------------------- valuation and institutional investors
-left, right = st.columns([1, 2])
-with left:
-    st.subheader("估值")
-    val = ui.load(ui.valuation)
-    if val is not None:
-        row = val[val["code"] == code]
-        if row.empty:
+# ---------------------------------------------------------------- cards under the chart
+tabs = st.tabs(["基本面與籌碼", "深度資料", "股利與填息", "比較", "新聞與公告", "權證", "研究工具"])
+with tabs[0]:
+    left, right = st.columns([1, 2])
+    with left:
+        st.subheader("估值")
+        val = ui.get("twse_valuation", quiet=True)
+        row = val[val["code"] == code] if val is not None else None
+        if row is None or row.empty:
             st.info("沒有資料（只有上市股票）")
         else:
             r = row.iloc[0]
@@ -100,20 +101,41 @@ with left:
             x.metric("本益比", ui.num(r["pe"]))
             y.metric("殖利率", f"{ui.num(r['yield'])}%")
             z.metric("股價淨值比", ui.num(r["pb"]))
-    st.subheader("加入自選")
-    w1, w2 = st.columns([2, 1])
-    target = w1.selectbox("清單", watchlist.NAMES, label_visibility="collapsed")
-    if w2.button("加入", width="stretch"):
-        st.toast(f"已加入{target}" if watchlist.add(target, code) else f"已在{target}")
-with right:
-    st.subheader("三大法人買賣超（張）")
-    it = ui.load(ui.inst, code, 30)
-    if it is not None:
-        it = it.tail(10)
-        show = it.copy()
-        show["日期"] = show["date"].dt.strftime("%m/%d")
-        for col_ in ("外資", "投信", "自營商", "合計"):
-            show[col_] = show[col_] / 1000
-        show = show[["日期", "外資", "投信", "自營商", "合計"]].iloc[::-1]
-        st.dataframe(show.style.format({c_: "{:+,.0f}" for c_ in ("外資", "投信", "自營商", "合計")})
-                     .map(ui.color_change, subset=["外資", "投信", "自營商", "合計"]), hide_index=True, width="stretch")
+        mg = ui.get("margin", quiet=True)
+        if mg is not None:
+            m = mg[2][mg[2]["code"] == code]
+            if len(m):
+                m = m.iloc[0]
+                st.subheader("融資融券")
+                a1, a2 = st.columns(2)
+                a1.metric("融資餘額（張）", ui.num(m["融資餘額"], 0), ui.signed(m["融資增減"]), delta_color="off")
+                a2.metric("融券餘額（張）", ui.num(m["融券餘額"], 0), ui.signed(m["融券增減"]), delta_color="off")
+                st.caption(f"券資比 {ui.num(m['券資比'], 1)}%・{mg[0]}")
+        fl = ui.get("flags", quiet=True)
+        if fl is not None and code in set(fl["code"]):
+            f = fl[fl["code"] == code].iloc[0]
+            st.error(f"{f['kind']}股：{f['info']}" + ("。交易受限制，下單前先確認撮合方式與是否要預收款券。" if f["kind"] == "處置" else ""))
+        parts.add_to_watchlist(code)
+    with right:
+        st.subheader("三大法人買賣超（張）")
+        it = ui.load(ui.inst, code, 30)
+        if it is not None:
+            show = it.tail(10).copy()
+            show["日期"] = show["date"].dt.strftime("%m/%d")
+            for col_ in ("外資", "投信", "自營商", "合計"):
+                show[col_] = show[col_] / 1000
+            ui.table(show[["日期", "外資", "投信", "自營商", "合計"]].iloc[::-1], {c_: "{:+,.0f}" for c_ in ("外資", "投信", "自營商", "合計")},
+                     ["外資", "投信", "自營商", "合計"])
+with tabs[1]:
+    parts.deep(code)
+with tabs[2]:
+    parts.dividend_fill(code)
+with tabs[3]:
+    parts.compare(code)
+with tabs[4]:
+    parts.news(code)
+with tabs[5]:
+    parts.warrants(code)
+with tabs[6]:
+    tool = st.segmented_control("研究工具", list(parts.TOOLS), default="技術情境", key="stool") or "技術情境"
+    parts.TOOLS[tool](code)

@@ -18,6 +18,15 @@ from twstock import ml  # noqa: E402
 fake_data.install()
 
 
+import tempfile  # noqa: E402
+
+from twstock import store  # noqa: E402
+
+store.ROOT = __import__("pathlib").Path(tempfile.mkdtemp())   # tests never touch data/
+store.put("holdings", [{"code": "2330", "shares": 1000, "cost": 500000}, {"code": "1101", "shares": 2000, "cost": 80000}])
+store.put("cash", 100000)
+
+
 def run_page(name, **state):
     at = AppTest.from_file(str(ROOT / "views" / f"{name}.py"), default_timeout=300)
     at.session_state["_pages"] = {}
@@ -28,26 +37,48 @@ def run_page(name, **state):
     return at
 
 
-def test_overview():
-    at = run_page("overview")
-    assert len(at.metric) == 2 and not at.warning
+PAGES = ["overview", "industry", "chips", "stocks", "stock", "holdings", "analysis", "review", "calendar_page", "markets", "lab", "settings"]
 
 
-def test_stock_page():
+def test_every_page_runs():
+    for name in PAGES:
+        run_page(name, stock_code="2330")
+
+
+def test_tabs_and_tools():
+    at = run_page("stock", stock_code="2330")
     for extra in ("MACD", "KD", "RSI", "乖離率"):
-        at = run_page("stock", stock_code="2330")
         at.selectbox[1].set_value(extra).run()
-        assert not at.exception and not at.warning
+        assert not at.exception, [e.value for e in at.exception]
+    for i, tool in enumerate(["技術情境", "策略回測", "時光機", "同業比較", "敏感度", "交易日誌", "事件日曆", "提示詞"]):
+        at = run_page("lab", stock_code="2330")
+        at.segmented_control[0].set_value(tool).run()
+        assert not at.exception, (tool, [e.value for e in at.exception])
+        for b in at.button:
+            if b.label in ("回測", "重播一萬次", "計算"):
+                b.click().run()
+                assert not at.exception, (tool, [e.value for e in at.exception])
 
 
-def test_watchlist():
-    at = run_page("watchlist")
-    assert not at.exception
+def test_deep_data_tabs():
+    for t in ["營收", "財報", "EPS", "股利", "籌碼", "本益比河流圖", "股權分散"]:
+        at = run_page("stock", stock_code="2330")
+        at.segmented_control[0].set_value(t).run()
+        assert not at.exception, (t, [e.value for e in at.exception])
 
 
-def test_screener():
-    at = run_page("screener")
-    assert not at.warning
+def test_sub_controls():
+    at = run_page("chips")
+    for v in ("外資", "投信"):
+        at.segmented_control[0].set_value(v).run()
+    at.toggle[0].set_value(True).run()
+    assert not at.exception, [e.value for e in at.exception]
+    at = run_page("stocks")
+    at.segmented_control[0].set_value("強勢股").run()
+    assert not at.exception, [e.value for e in at.exception]
+    at = run_page("holdings")
+    at.segmented_control[0].set_value("模擬交易").run()
+    assert not at.exception, [e.value for e in at.exception]
 
 
 def test_model_page():

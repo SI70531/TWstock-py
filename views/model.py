@@ -144,7 +144,7 @@ st.header("6. 分組回測")
 l, r = st.columns(2)
 with l:
     g = res.groups[name] * pct
-    fig = go.Figure(go.Bar(x=[f"G{i}" for i in g.index], y=g.values, marker_color=[ui.UP if v >= 0 else ui.DOWN for v in g.values]))
+    fig = go.Figure(go.Bar(x=[f"G{i}" for i in g.index], y=g.values, marker_color=[ui.up() if v >= 0 else ui.down() for v in g.values]))
     fig.update_layout(title=f"{name}：各組平均月報酬 (%)（G1 預測最低 → G{cfg.groups} 最高）", height=360, margin=dict(l=0, r=0, t=40, b=0))
     st.plotly_chart(fig, width="stretch")
 with r:
@@ -152,7 +152,7 @@ with r:
     cum = (1 + bt / res.scale).cumprod()
     x = pd.to_datetime(cum.index.astype(str), format="%Y%m")
     fig = go.Figure()
-    for col, colr in (("多空", ui.ORANGE), ("多方 (最高組)", ui.UP), ("空方 (最低組)", ui.DOWN), ("全市場平均", "#94a3b8")):
+    for col, colr in (("多空", ui.ORANGE), ("多方 (最高組)", ui.up()), ("空方 (最低組)", ui.down()), ("全市場平均", "#94a3b8")):
         fig.add_trace(go.Scatter(x=x, y=cum[col], name=col, line=dict(color=colr, width=2 if col == "多空" else 1.3)))
     fig.update_layout(title="累積淨值（起始 1）", height=360, margin=dict(l=0, r=0, t=40, b=0), legend=dict(orientation="h"))
     st.plotly_chart(fig, width="stretch")
