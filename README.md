@@ -1,6 +1,6 @@
 # TWstock-py
 
-The core of [TWstock](https://si70531.github.io/TWstock/) rewritten in Python with Streamlit, for the Python course final group project.
+A Taiwan stock research website built entirely in Python with Streamlit.
 For research and learning only; not investment advice.
 
 ## Pages
@@ -8,16 +8,14 @@ For research and learning only; not investment advice.
 | Page | What it does |
 | --- | --- |
 | 總覽 (Overview) | TAIEX and TPEx with six-month charts, institutional investors' daily net buy/sell, top gainers / losers / volume of listed stocks |
-| 股票 (Watchlists) | Five watchlists 自選1–自選5: add and remove stocks, latest close and change, open a stock |
+| 股票 (Watchlists) | Five watchlists: add and remove stocks, latest close and change, open a stock |
 | 個股分析 (Stock) | Candlestick chart with MA5 / MA20 / MA60 and Bollinger Bands, volume, MACD / KD / RSI / bias, PE / yield / PB, institutional investors |
 | 選股 (Screener) | Filter listed stocks by PE, dividend yield, PB, volume, price, daily change and industry; export CSV |
-| 報酬預測模型 (Return model) | The final project: feature selection, walk-forward cross validation, six ML / DL models, decile long-short backtest, model stock picks |
+| 報酬預測模型 (Return model) | Predict next-month stock returns with machine learning: feature selection, walk-forward cross validation, six models, decile long-short backtest, model stock picks |
 
-Not ported from the original site: animations, the intro, live intraday quotes, LINE / Telegram notifications and the text-analysis features.
+## Return model
 
-## Final project (course topic 4-(1))
-
-Predict next-month stock returns (`y = return`) from the other columns (`x`) of the teacher's dataset
+Predicts next-month stock returns (`y = return`) from the other columns (`x`) of the
 [2000-2023 Taiwan stock monthly data](https://www.kaggle.com/datasets/chadchiu/2000-2023-taiwan-stock-monthly-data)
 (`rank_port_ml_lagclose10_2000-2023.pickle`, read with `pd.read_pickle`).
 
@@ -30,7 +28,7 @@ Predict next-month stock returns (`y = return`) from the other columns (`x`) of 
 
 The same code (`twstock/ml.py`) runs in three places:
 
-- the 報酬預測模型 page of the app,
+- the 報酬預測模型 page of the website,
 - `python ml/train.py --data <pickle>` (prints tables, saves CSV and PNG to `ml/output/`),
 - the Colab notebook `ml/final_project.ipynb` (downloads the dataset with `kagglehub`).
 
@@ -55,8 +53,8 @@ When data cannot be read, the page says 讀不到 with the reason; it never show
 app.py                 navigation
 views/                 one file per page
 twstock/data.py        data loading (no Streamlit, also usable in Colab)
-twstock/indicators.py  MA, EMA, RSI, MACD, KD, Bollinger Bands, bias (ported from the original site)
-twstock/ml.py          the final-project pipeline
+twstock/indicators.py  MA, EMA, RSI, MACD, KD, Bollinger Bands, bias
+twstock/ml.py          the return-model pipeline
 twstock/ui.py          caching, formats and colours for the pages
 twstock/watchlist.py   the five watchlists (data/watchlists.json)
 ml/train.py            command-line version of the model page
@@ -70,4 +68,4 @@ tests/                 offline tests of every page and of the pipeline
 python tests/test_app.py
 ```
 
-The tests replace the data sources with stand-in data so they run offline; the app itself never uses it.
+The tests replace the data sources with stand-in data so they run offline; the website itself never uses it.
