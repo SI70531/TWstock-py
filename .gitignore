@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+data/watchlists.json
+data/*.pickle
+data/*.csv
+ml/output/
+.streamlit/secrets.toml
