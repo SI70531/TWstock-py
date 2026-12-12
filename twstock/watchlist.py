@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
-PATH = Path(__file__).resolve().parent.parent / "data" / "watchlists.json"
+# in the browser the lists live in /mnt, which is kept in the browser's storage (IndexedDB)
+PATH = Path("/mnt/watchlists.json") if sys.platform == "emscripten" else Path(__file__).resolve().parent.parent / "data" / "watchlists.json"
 NAMES = [f"自選{i}" for i in range(1, 6)]
 DEFAULT = {"自選1": ["2330", "2454", "0050"]}
 
@@ -18,7 +20,7 @@ def load() -> dict[str, list[str]]:
 
 
 def save(lists: dict[str, list[str]]) -> None:
-    PATH.parent.mkdir(exist_ok=True)
+    PATH.parent.mkdir(parents=True, exist_ok=True)
     PATH.write_text(json.dumps(lists, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

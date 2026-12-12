@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+  <title>TWstock</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.14.0/build/stlite.css" />
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import { mount } from "https://cdn.jsdelivr.net/npm/@stlite/browser@1.14.0/build/stlite.js";
+    mount(
+      {
+        requirements: ["pandas", "numpy", "plotly", "requests", "scikit-learn"],
+        entrypoint: "app.py",
+        files: {
+        "app.py": { url: "./app.py" },
+        "twstock/__init__.py": { url: "./twstock/__init__.py" },
+        "twstock/data.py": { url: "./twstock/data.py" },
+        "twstock/indicators.py": { url: "./twstock/indicators.py" },
+        "twstock/ml.py": { url: "./twstock/ml.py" },
+        "twstock/ui.py": { url: "./twstock/ui.py" },
+        "twstock/watchlist.py": { url: "./twstock/watchlist.py" },
+        "views/__init__.py": { url: "./views/__init__.py" },
+        "views/overview.py": { url: "./views/overview.py" },
+        "views/watchlist.py": { url: "./views/watchlist.py" },
+        "views/stock.py": { url: "./views/stock.py" },
+        "views/screener.py": { url: "./views/screener.py" },
+        "views/model.py": { url: "./views/model.py" }
+        },
+        streamlitConfig: { "theme.base": "dark", "theme.primaryColor": "#ff8a3d" },
+        idbfsMountpoints: ["/mnt"],
+      },
+      document.getElementById("root")
+    );
+  </script>
+</body>
+</html>

@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import os
 import ssl
-from datetime import date, timedelta
+import sys
+from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 import requests
@@ -20,7 +21,9 @@ from requests.adapters import HTTPAdapter
 
 FINMIND = "https://api.finmindtrade.com/api/v4/data"
 TWSE_OPEN = "https://openapi.twse.com.tw/v1"
+TWSE_RWD = "https://www.twse.com.tw/rwd/zh/afterTrading"
 TIMEOUT = 20
+IN_BROWSER = sys.platform == "emscripten"   # running in the browser (Pyodide): requests go through fetch
 
 
 class DataError(Exception):
@@ -38,9 +41,12 @@ class _TWSEAdapter(HTTPAdapter):
         return super().init_poolmanager(*args, **kwargs)
 
 
-_session = requests.Session()
-_session.headers["User-Agent"] = "Mozilla/5.0 (compatible; TWstock-py)"
-_session.mount("https://", _TWSEAdapter())
+if IN_BROWSER:   # the browser sets its own headers and TLS; openapi.twse.com.tw sends no CORS header there
+    _session = requests
+else:
+    _session = requests.Session()
+    _session.headers["User-Agent"] = "Mozilla/5.0 (compatible; TWstock-py)"
+    _session.mount("https://", _TWSEAdapter())
 
 
 def _get_json(url: str, params: dict | None = None):
@@ -150,8 +156,63 @@ def roc_date(v) -> str:
     return str(v)
 
 
+def _recent_trading_days(n: int = 7):
+    """Dates to try for the exchange's daily reports, newest first (today's appears after about 14:30 Taipei time)."""
+    now = datetime.now(timezone(timedelta(hours=8)))
+    d = now.date() if now.hour * 60 + now.minute >= 14 * 60 + 30 else now.date() - timedelta(days=1)
+    out = []
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d)
+        d -= timedelta(days=1)
+    return out
+
+
+def _twse_report(name: str, extra: dict, pick):
+    """Read a www.twse.com.tw daily report, going back day by day until one has data. `pick(json)` returns (fields, rows) or None."""
+    last = "沒有資料"
+    for d in _recent_trading_days():
+        try:
+            j = _get_json(f"{TWSE_RWD}/{name}", {"date": d.strftime("%Y%m%d"), "response": "json", **extra})
+        except DataError as e:
+            last = str(e)
+            continue
+        got = pick(j) if isinstance(j, dict) and j.get("stat") == "OK" else None
+        if got:
+            return d.isoformat(), *got
+    raise DataError(f"證交所{last}")
+
+
 def twse_day_all() -> pd.DataFrame:
-    """Latest day quote of every TWSE-listed stock: code, name, open, high, low, close, change, pct, volume, value."""
+    """Latest day quote of every TWSE-listed stock: code, name, open, high, low, close, change, pct, volume, value, date."""
+    def pick(j):
+        for t in j.get("tables", []):
+            f = t.get("fields") or []
+            if "證券代號" in f and "收盤價" in f and len(t.get("data") or []) > 100:
+                return f, t["data"]
+        return None
+
+    try:
+        day, fields, rows = _twse_report("MI_INDEX", {"type": "ALLBUT0999"}, pick)
+    except DataError:
+        if IN_BROWSER:
+            raise
+        return _twse_day_all_open()
+    df = pd.DataFrame(rows, columns=fields)
+    col = lambda k: next(c for c in fields if k in c)   # noqa: E731
+    sign = df[col("漲跌(+/-)")].astype(str).str.contains("-|green", regex=True).map({True: -1, False: 1})
+    out = pd.DataFrame({
+        "code": df[col("證券代號")].str.strip(), "name": df[col("證券名稱")].str.strip(),
+        "open": _num(df[col("開盤價")]), "high": _num(df[col("最高價")]), "low": _num(df[col("最低價")]),
+        "close": _num(df[col("收盤價")]), "change": _num(df[col("漲跌價差")]).abs() * sign,
+        "volume": _num(df[col("成交股數")]), "value": _num(df[col("成交金額")]), "date": day,
+    })
+    prev = out["close"] - out["change"]
+    out["pct"] = (out["change"] / prev * 100).where(prev > 0)
+    return out[["code", "name", "open", "high", "low", "close", "change", "pct", "volume", "value", "date"]]
+
+
+def _twse_day_all_open() -> pd.DataFrame:
     j = _get_json(f"{TWSE_OPEN}/exchangeReport/STOCK_DAY_ALL")
     if not isinstance(j, list) or not j:
         raise DataError("證交所沒有回傳資料")
@@ -169,13 +230,14 @@ def twse_day_all() -> pd.DataFrame:
 
 def twse_valuation() -> pd.DataFrame:
     """PE, dividend yield and PB of every TWSE-listed stock: code, pe, yield, pb."""
-    j = _get_json(f"{TWSE_OPEN}/exchangeReport/BWIBBU_ALL")
-    if not isinstance(j, list) or not j:
-        raise DataError("證交所沒有回傳本益比資料")
-    df = pd.DataFrame(j).rename(columns={"Code": "code", "PEratio": "pe", "DividendYield": "yield", "PBratio": "pb"})
-    for c in ("pe", "yield", "pb"):
-        df[c] = _num(df[c])
-    return df[["code", "pe", "yield", "pb"]]
+    def pick(j):
+        return (j.get("fields"), j.get("data")) if j.get("fields") and j.get("data") else None
+
+    _, fields, rows = _twse_report("BWIBBU_d", {"selectType": "ALL"}, pick)
+    df = pd.DataFrame(rows, columns=fields)
+    col = lambda k: next(c for c in fields if k in c)   # noqa: E731
+    return pd.DataFrame({"code": df[col("代號")].astype(str).str.strip(), "pe": _num(df[col("本益比")]),
+                         "yield": _num(df[col("殖利率")]), "pb": _num(df[col("淨值比")])})
 
 
 def last_quote(code: str) -> dict:

@@ -14,6 +14,7 @@ The module has no Streamlit code, so `ml/train.py` and the Colab notebook use ex
 """
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -29,6 +30,8 @@ from sklearn.preprocessing import StandardScaler
 
 ID_COLS = ("Year", "Month", "ticker")
 Y_COL = "return"
+
+JOBS = 1 if sys.platform == "emscripten" else -1   # the browser (Pyodide) has no worker processes
 
 MODEL_NAMES = ["線性迴歸", "Ridge", "Lasso", "隨機森林", "梯度提升", "神經網路 (MLP)"]
 SELECTORS = {"f_test": "F 檢定 (f_regression)", "mutual_info": "互資訊 (mutual information)",
@@ -108,7 +111,7 @@ def rank_features(X: pd.DataFrame, y: pd.Series, method: str = "f_test", seed: i
         m = Lasso(alpha=_lasso_alpha(y), max_iter=5000).fit(StandardScaler().fit_transform(Xi), y)
         score = np.abs(m.coef_)
     elif method == "random_forest":
-        m = RandomForestRegressor(n_estimators=100, max_depth=6, min_samples_leaf=50, n_jobs=-1, random_state=seed).fit(Xi, y)
+        m = RandomForestRegressor(n_estimators=100, max_depth=6, min_samples_leaf=50, n_jobs=JOBS, random_state=seed).fit(Xi, y)
         score = m.feature_importances_
     else:
         raise ValueError(method)
@@ -131,7 +134,7 @@ def make_model(name: str, y_std: float = 1.0, seed: int = 0):
         return make_pipeline(imp, StandardScaler(), Lasso(alpha=y_std * 0.01, max_iter=5000))
     if name == "隨機森林":
         return make_pipeline(imp, RandomForestRegressor(n_estimators=150, max_depth=6, min_samples_leaf=100,
-                                                        max_features=0.5, n_jobs=-1, random_state=seed))
+                                                        max_features=0.5, n_jobs=JOBS, random_state=seed))
     if name == "梯度提升":
         return make_pipeline(imp, HistGradientBoostingRegressor(max_depth=4, learning_rate=0.05, max_iter=200,
                                                                 min_samples_leaf=100, random_state=seed))

@@ -1,6 +1,9 @@
 # TWstock-py
 
 A Taiwan stock research website built entirely in Python with Streamlit.
+
+**Website: https://si70531.github.io/TWstock-py/**
+(Python runs in the browser with [stlite](https://github.com/whitphx/stlite); the first visit takes about 30 seconds to load.)
 For research and learning only; not investment advice.
 
 ## Pages
@@ -32,7 +35,7 @@ The same code (`twstock/ml.py`) runs in three places:
 - `python ml/train.py --data <pickle>` (prints tables, saves CSV and PNG to `ml/output/`),
 - the Colab notebook `ml/final_project.ipynb` (downloads the dataset with `kagglehub`).
 
-## Run
+## Run locally
 
 ```bash
 pip install -r requirements.txt
@@ -40,6 +43,7 @@ streamlit run app.py
 ```
 
 Put the dataset in `data/` (it is not committed) or upload it on the 報酬預測模型 page.
+On the website, upload the dataset on that page; watchlists are kept in the browser.
 
 ## Data
 
@@ -50,6 +54,7 @@ When data cannot be read, the page says 讀不到 with the reason; it never show
 ## Layout
 
 ```
+index.html             the website: loads the Python files below into the browser
 app.py                 navigation
 views/                 one file per page
 twstock/data.py        data loading (no Streamlit, also usable in Colab)
